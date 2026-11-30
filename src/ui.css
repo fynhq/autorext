@@ -18,11 +18,6 @@ main {
   margin: 0 auto;
 }
 
-body.popup {
-  min-width: 300px;
-  padding: 14px 16px;
-}
-
 body.options {
   display: flex;
   flex-direction: column;
@@ -65,44 +60,6 @@ body.options h1 {
   margin: 0 0 12px;
   color: GrayText;
   font-size: 13px;
-}
-
-.host {
-  margin: 0 0 12px;
-  font-weight: 600;
-  word-break: break-all;
-}
-
-.toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.toggle.disabled {
-  cursor: default;
-}
-
-.toggle input {
-  margin: 3px 0 0;
-  accent-color: #0a84ff;
-}
-
-.toggle input:disabled + span {
-  color: GrayText;
-}
-
-.link-button {
-  margin-top: 16px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: LinkText;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 form {

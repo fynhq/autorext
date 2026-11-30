@@ -14,6 +14,15 @@
   "popupToggleLabel": {
     "message": "在此站点自动打开阅读模式"
   },
+  "popupBrandSubtitle": {
+    "message": "阅读模式"
+  },
+  "popupSettings": {
+    "message": "设置"
+  },
+  "popupHint": {
+    "message": "关闭后会将当前站点加入例外列表。"
+  },
   "popupManage": {
     "message": "管理全部例外"
   },

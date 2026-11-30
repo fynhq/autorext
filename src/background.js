@@ -22,6 +22,30 @@ browser.runtime.onStartup.addListener(() => {
 
 const EMPTY_STATE = Object.freeze({ handledUrl: null, readerUrl: null });
 
+let whitelistPromise = null;
+
+function autoOpenAllowed(url) {
+  const hostname = hostnameFromUrl(url);
+  if (!hostname) {
+    return Promise.resolve(true);
+  }
+  if (!whitelistPromise) {
+    whitelistPromise = readWhitelist();
+    whitelistPromise.catch(() => {
+      whitelistPromise = null;
+    });
+  }
+  return whitelistPromise.then(
+    (domains) => matchingWhitelistEntry(hostname, domains) === null
+  );
+}
+
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && WHITELIST_KEY in changes) {
+    whitelistPromise = null;
+  }
+});
+
 let statesPromise = browser.storage.session
   .get(STORAGE_KEY)
   .then((stored) => stored[STORAGE_KEY] ?? {})
@@ -112,7 +136,7 @@ async function attemptAutoOpen(tabId, url) {
   if (state.handledUrl !== null || state.readerUrl !== null) {
     return;
   }
-  if (!(await isAutoOpenAllowed(url))) {
+  if (!(await autoOpenAllowed(url))) {
     return;
   }
 
@@ -246,7 +270,7 @@ async function handleUpdate(tabId, changeInfo, tab) {
     const article = changeInfo.isArticle === true || tab.isArticle === true;
     if (article || tab.status === "complete") {
       const delay = article ? AUTO_OPEN_DELAY_MS : RECHECK_DELAY_MS;
-      if (await isAutoOpenAllowed(url)) {
+      if (await autoOpenAllowed(url)) {
         scheduleAutoOpen(tabId, url, delay);
       }
     }
@@ -258,6 +282,13 @@ async function handleUpdate(tabId, changeInfo, tab) {
 }
 
 browser.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (
+    !changeInfo.url &&
+    changeInfo.isArticle !== true &&
+    changeInfo.status !== "complete"
+  ) {
+    return;
+  }
   enqueue(() => handleUpdate(tabId, changeInfo, tab));
 });
 

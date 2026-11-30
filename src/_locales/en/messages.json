@@ -14,6 +14,15 @@
   "popupToggleLabel": {
     "message": "Open Reader Mode automatically on this site"
   },
+  "popupBrandSubtitle": {
+    "message": "Reader Mode"
+  },
+  "popupSettings": {
+    "message": "Settings"
+  },
+  "popupHint": {
+    "message": "Turn this off to add the current site to your exceptions."
+  },
   "popupManage": {
     "message": "Manage exceptions"
   },
