@@ -1,6 +1,6 @@
 const STORAGE_KEY = "autor.tabState.v1";
 
-const AUTO_OPEN_DELAY_MS = 250;
+const AUTO_OPEN_DELAY_MS = 100;
 const RECHECK_DELAY_MS = 1200;
 const RETRY_DELAY_MS = 1500;
 
@@ -100,7 +100,10 @@ async function attemptAutoOpen(tabId, url) {
   } catch {
     return;
   }
-  if (tab.status !== "complete" || tab.url !== url || tab.isArticle !== true) {
+  // Firefox marks a page as an article right after the first paint that
+  // follows DOMContentLoaded, usually well before its load event. Toggling
+  // only needs isArticle, so do not wait for the tab to finish loading.
+  if (tab.url !== url || tab.isArticle !== true) {
     return;
   }
 
@@ -146,7 +149,6 @@ async function retryToggleReaderMode(tabId, url, retriesLeft) {
   const states = await statesPromise;
   const state = getTabState(states, tabId);
   if (
-    tab.status !== "complete" ||
     tab.url !== url ||
     tab.isArticle !== true ||
     state.handledUrl !== url ||
@@ -231,17 +233,23 @@ async function handleUpdate(tabId, changeInfo, tab) {
   }
 
   const eligible =
-    tab.status === "complete" &&
     /^https?:/.test(url) &&
     !isReaderUrl(url) &&
     (state.handledUrl === null || !sameDocument(state.handledUrl, url));
 
-  if (eligible && (await isAutoOpenAllowed(url))) {
-    scheduleAutoOpen(
-      tabId,
-      url,
-      tab.isArticle === true ? AUTO_OPEN_DELAY_MS : RECHECK_DELAY_MS
-    );
+  if (eligible) {
+    // isArticle is published shortly after the first paint that follows
+    // DOMContentLoaded, so it usually arrives before the tab finishes
+    // loading. React to it directly instead of waiting for status
+    // "complete"; keep the complete-status branch as a fallback for pages
+    // whose isArticle notification is delayed.
+    const article = changeInfo.isArticle === true || tab.isArticle === true;
+    if (article || tab.status === "complete") {
+      const delay = article ? AUTO_OPEN_DELAY_MS : RECHECK_DELAY_MS;
+      if (await isAutoOpenAllowed(url)) {
+        scheduleAutoOpen(tabId, url, delay);
+      }
+    }
   }
 
   if (dirty) {
