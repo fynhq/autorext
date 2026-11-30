@@ -3,6 +3,7 @@ const input = document.getElementById("domain");
 const list = document.getElementById("list");
 const empty = document.getElementById("empty");
 const error = document.getElementById("error");
+const about = document.getElementById("about");
 
 let domains = [];
 
@@ -61,6 +62,7 @@ form.addEventListener("submit", async (event) => {
 
 (async function init() {
   applyI18n();
+  about.textContent = `AutoR v${browser.runtime.getManifest().version}`;
   domains = await readWhitelist();
   render();
 })();
