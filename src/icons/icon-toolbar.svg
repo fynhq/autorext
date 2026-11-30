@@ -1,4 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <path fill="none" stroke="context-fill" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8 4.18C6.49 3.58 4.44 2.71 2.65 2.77L2.65 11.95C4.44 12.02 6.49 12.69 8 13.29C9.51 12.69 11.56 12.02 13.35 11.95L13.35 2.77C11.56 2.71 9.51 3.58 8 4.18Z"/>
-  <path fill="context-fill" d="M8 6.25L8.64 8.06L10.45 8.7L8.64 9.34L8 11.15L7.36 9.34L5.55 8.7L7.36 8.06Z"/>
+  <style>
+    .line { stroke: #5b5b66; }
+    .spark { fill: #5b5b66; }
+    @media (prefers-color-scheme: dark) {
+      .line { stroke: #fbfbfe; }
+      .spark { fill: #fbfbfe; }
+    }
+  </style>
+  <path class="line" fill="none" stroke="#5b5b66" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M8 4.18C6.49 3.58 4.44 2.71 2.65 2.77L2.65 11.95C4.44 12.02 6.49 12.69 8 13.29C9.51 12.69 11.56 12.02 13.35 11.95L13.35 2.77C11.56 2.71 9.51 3.58 8 4.18Z"/>
+  <path class="spark" fill="#5b5b66" d="M8 6.25L8.64 8.06L10.45 8.7L8.64 9.34L8 11.15L7.36 9.34L5.55 8.7L7.36 8.06Z"/>
 </svg>
