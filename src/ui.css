@@ -97,6 +97,16 @@ button:hover {
   background: color-mix(in srgb, ButtonFace 85%, CanvasText);
 }
 
+button:disabled,
+input:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button:disabled:hover {
+  background: ButtonFace;
+}
+
 .error {
   margin: 10px 0 0;
   color: #c62828;

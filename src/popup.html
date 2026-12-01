@@ -28,16 +28,18 @@
           <div id="host" class="hostname"></div>
           <div id="note" class="site-state" aria-live="polite"></div>
         </div>
-        <label class="switch" title="Open Reader Mode automatically on this site" data-i18n-title="popupToggleLabel">
+        <label class="switch disabled" title="Open Reader Mode automatically on this site" data-i18n-title="popupToggleLabel">
           <input
             id="auto-toggle"
             type="checkbox"
+            disabled
             aria-label="Open Reader Mode automatically on this site"
             data-i18n-aria-label="popupToggleLabel"
           >
           <span class="track"><span class="thumb"></span></span>
         </label>
       </section>
+      <p id="error" class="error" role="alert" hidden></p>
       <section id="unsupported" class="notice hidden">
         <p class="notice-title" data-i18n="popupHostUnsupported">Exceptions are not available on this page</p>
         <p class="notice-text" data-i18n="popupUnsupportedHint">The exceptions list only works for http and https sites.</p>

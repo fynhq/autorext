@@ -5,15 +5,12 @@ const RECHECK_DELAY_MS = 1200;
 const RETRY_DELAY_MS = 1500;
 
 const pendingAutoOpen = new Map();
+const retryTimers = new Map();
+const navigationGenerations = new Map();
 
 const META_KEY = "autor.tabMeta.v1";
 const SKIP_SUPPRESS_MS = 3000;
 const STARTUP_GRACE_MS = 30000;
-
-let metaPromise = browser.storage.session
-  .get(META_KEY)
-  .then((stored) => stored[META_KEY] ?? {})
-  .catch(() => ({}));
 
 let startupAt = 0;
 browser.runtime.onStartup.addListener(() => {
@@ -46,18 +43,43 @@ browser.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-let statesPromise = browser.storage.session
-  .get(STORAGE_KEY)
-  .then((stored) => stored[STORAGE_KEY] ?? {})
-  .catch(() => ({}));
+function sessionSnapshot(key) {
+  return browser.storage.session
+    .get(key)
+    .then((stored) => stored[key] ?? {});
+}
+
+let statesPromise = null;
+
+function getStates() {
+  if (!statesPromise) {
+    statesPromise = sessionSnapshot(STORAGE_KEY);
+    statesPromise.catch(() => {
+      statesPromise = null;
+    });
+  }
+  return statesPromise;
+}
+
+let metaPromise = null;
+
+function getMetas() {
+  if (!metaPromise) {
+    metaPromise = sessionSnapshot(META_KEY);
+    metaPromise.catch(() => {
+      metaPromise = null;
+    });
+  }
+  return metaPromise;
+}
 
 let workQueue = Promise.resolve();
 
 function enqueue(task) {
-  workQueue = workQueue
-    .then(task)
-    .catch((error) => console.error("auto-reader:", error));
-  return workQueue;
+  const run = workQueue.then(task);
+  workQueue = run.catch((error) => console.error("auto-reader:", error));
+  run.catch(() => {});
+  return run;
 }
 
 function getTabState(states, tabId) {
@@ -69,6 +91,7 @@ async function saveState(states) {
     await browser.storage.session.set({ [STORAGE_KEY]: states });
   } catch (error) {
     console.error("auto-reader:", error);
+    throw error;
   }
 }
 
@@ -91,6 +114,7 @@ function getMeta(metas, tabId) {
     skipOnBack: null,
     suppressSkipUntil: 0,
     maybeRestored: false,
+    pendingUrl: null,
   });
 }
 
@@ -99,7 +123,48 @@ async function saveMeta(metas) {
     await browser.storage.session.set({ [META_KEY]: metas });
   } catch (error) {
     console.error("auto-reader:", error);
+    throw error;
   }
+}
+
+async function clearPending(tabId, url) {
+  const metas = await getMetas();
+  const meta = metas[tabId];
+  if (!meta || meta.pendingUrl === null) {
+    return;
+  }
+  if (url && meta.pendingUrl !== url) {
+    return;
+  }
+  meta.pendingUrl = null;
+  await saveMeta(metas);
+}
+
+function currentGeneration(tabId) {
+  return navigationGenerations.get(tabId) ?? 0;
+}
+
+function beginNavigation(tabId) {
+  const generation = currentGeneration(tabId) + 1;
+  navigationGenerations.set(tabId, generation);
+  return generation;
+}
+
+function clearRetry(tabId) {
+  const timer = retryTimers.get(tabId);
+  if (timer) {
+    clearTimeout(timer);
+    retryTimers.delete(tabId);
+  }
+}
+
+function cancelPendingAutoOpen(tabId, url) {
+  const pending = pendingAutoOpen.get(tabId);
+  if (!pending || (url && sameDocument(pending.url, url))) {
+    return;
+  }
+  clearTimeout(pending.timer);
+  pendingAutoOpen.delete(tabId);
 }
 
 function scheduleAutoOpen(tabId, url, delay) {
@@ -112,26 +177,33 @@ function scheduleAutoOpen(tabId, url, delay) {
   }
   const timer = setTimeout(() => {
     pendingAutoOpen.delete(tabId);
-    enqueue(() => attemptAutoOpen(tabId, url));
+    const generation = currentGeneration(tabId);
+    enqueue(() => attemptAutoOpen(tabId, url, generation));
   }, delay);
   pendingAutoOpen.set(tabId, { url, timer });
 }
 
-async function attemptAutoOpen(tabId, url) {
+function scheduleReaderRetry(tabId, url, generation, retriesLeft) {
+  clearRetry(tabId);
+  const timer = setTimeout(() => {
+    retryTimers.delete(tabId);
+    enqueue(() => enableReaderMode(tabId, url, generation, retriesLeft));
+  }, RETRY_DELAY_MS);
+  retryTimers.set(tabId, timer);
+}
+
+async function attemptAutoOpen(tabId, url, generation) {
   let tab;
   try {
     tab = await browser.tabs.get(tabId);
   } catch {
     return;
   }
-  // Firefox marks a page as an article right after the first paint that
-  // follows DOMContentLoaded, usually well before its load event. Toggling
-  // only needs isArticle, so do not wait for the tab to finish loading.
   if (tab.url !== url || tab.isArticle !== true) {
     return;
   }
 
-  const states = await statesPromise;
+  const states = await getStates();
   const state = { ...getTabState(states, tabId) };
   if (state.handledUrl !== null || state.readerUrl !== null) {
     return;
@@ -140,51 +212,81 @@ async function attemptAutoOpen(tabId, url) {
     return;
   }
 
-  state.handledUrl = url;
-  await commitState(states, tabId, state);
-  const metas = await metaPromise;
-  const meta = getMeta(metas, tabId);
-  meta.skipOnBack = url;
-  meta.suppressSkipUntil = 0;
-  await saveMeta(metas);
-  await toggleReaderMode(tabId, url, 1);
-}
-
-async function toggleReaderMode(tabId, url, retriesLeft) {
-  try {
-    await browser.tabs.toggleReaderMode(tabId);
-  } catch (error) {
-    console.warn("auto-reader: failed to enable reader mode", error);
-    if (retriesLeft > 0) {
-      setTimeout(() => {
-        enqueue(() => retryToggleReaderMode(tabId, url, retriesLeft - 1));
-      }, RETRY_DELAY_MS);
-    }
-  }
-}
-
-async function retryToggleReaderMode(tabId, url, retriesLeft) {
-  let tab;
   try {
     tab = await browser.tabs.get(tabId);
   } catch {
     return;
   }
-  const states = await statesPromise;
-  const state = getTabState(states, tabId);
-  if (
-    tab.url !== url ||
-    tab.isArticle !== true ||
-    state.handledUrl !== url ||
-    state.readerUrl !== null
-  ) {
+  if (tab.url !== url || tab.isArticle !== true ||
+      generation !== currentGeneration(tabId)) {
     return;
   }
-  await toggleReaderMode(tabId, url, retriesLeft);
+
+  const metas = await getMetas();
+  const meta = getMeta(metas, tabId);
+  if (meta.pendingUrl !== null) {
+    return;
+  }
+  meta.pendingUrl = url;
+  try {
+    await saveMeta(metas);
+  } catch (error) {
+    meta.pendingUrl = null;
+    throw error;
+  }
+
+  await enableReaderMode(tabId, url, generation, 1);
 }
 
-async function handleCommitted(details) {
-  const metas = await metaPromise;
+async function enableReaderMode(tabId, url, generation, retriesLeft) {
+  let tab;
+  try {
+    tab = await browser.tabs.get(tabId);
+  } catch {
+    await clearPending(tabId, url);
+    return;
+  }
+  if (tab.url !== url || tab.isArticle !== true ||
+      generation !== currentGeneration(tabId)) {
+    await clearPending(tabId, url);
+    return;
+  }
+
+  try {
+    await browser.tabs.toggleReaderMode(tabId);
+  } catch (error) {
+    console.warn("auto-reader: failed to enable reader mode", error);
+    if (retriesLeft > 0) {
+      scheduleReaderRetry(tabId, url, generation, retriesLeft - 1);
+    } else {
+      await clearPending(tabId, url);
+    }
+    return;
+  }
+
+  await completeAutoOpen(tabId, url);
+}
+
+async function completeAutoOpen(tabId, url) {
+  const states = await getStates();
+  const state = { ...getTabState(states, tabId) };
+  if (state.handledUrl === null && state.readerUrl === null) {
+    state.handledUrl = url;
+    await commitState(states, tabId, state);
+  }
+
+  const metas = await getMetas();
+  const meta = getMeta(metas, tabId);
+  if (meta.pendingUrl === url) {
+    meta.pendingUrl = null;
+  }
+  meta.skipOnBack = url;
+  meta.suppressSkipUntil = 0;
+  await saveMeta(metas);
+}
+
+async function handleCommitted(details, generation) {
+  const metas = await getMetas();
   const meta = metas[details.tabId];
   if (!meta) {
     return;
@@ -213,16 +315,30 @@ async function handleCommitted(details) {
     return;
   }
 
+  let tab;
+  try {
+    tab = await browser.tabs.get(details.tabId);
+  } catch {
+    return;
+  }
+  if (generation !== currentGeneration(details.tabId) ||
+      !sameDocument(tab.url, details.url)) {
+    return;
+  }
+
   if (
     meta.tracked &&
     !meta.maybeRestored &&
     meta.firstUrl !== null &&
     sameDocument(meta.firstUrl, articleUrl)
   ) {
-    const tab = await browser.tabs.get(details.tabId).catch(() => null);
-    if (tab && !tab.pinned) {
-      await browser.tabs.remove(details.tabId);
-      return;
+    if (!tab.pinned) {
+      try {
+        await browser.tabs.remove(details.tabId);
+        return;
+      } catch (error) {
+        console.warn("auto-reader: failed to close the article tab", error);
+      }
     }
   }
 
@@ -234,12 +350,23 @@ async function handleCommitted(details) {
 }
 
 async function handleUpdate(tabId, changeInfo, tab) {
-  const states = await statesPromise;
+  const states = await getStates();
   const state = { ...getTabState(states, tabId) };
   const url = tab.url ?? "";
   let dirty = false;
 
   if (changeInfo.url) {
+    cancelPendingAutoOpen(tabId, changeInfo.url);
+    clearRetry(tabId);
+
+    const metas = await getMetas();
+    const meta = metas[tabId];
+    if (meta?.pendingUrl && !isReaderUrl(changeInfo.url) &&
+        !sameDocument(changeInfo.url, meta.pendingUrl)) {
+      meta.pendingUrl = null;
+      await saveMeta(metas);
+    }
+
     if (isReaderUrl(changeInfo.url)) {
       state.readerUrl = articleUrl(changeInfo.url);
       dirty = true;
@@ -262,11 +389,6 @@ async function handleUpdate(tabId, changeInfo, tab) {
     (state.handledUrl === null || !sameDocument(state.handledUrl, url));
 
   if (eligible) {
-    // isArticle is published shortly after the first paint that follows
-    // DOMContentLoaded, so it usually arrives before the tab finishes
-    // loading. React to it directly instead of waiting for status
-    // "complete"; keep the complete-status branch as a fallback for pages
-    // whose isArticle notification is delayed.
     const article = changeInfo.isArticle === true || tab.isArticle === true;
     if (article || tab.status === "complete") {
       const delay = article ? AUTO_OPEN_DELAY_MS : RECHECK_DELAY_MS;
@@ -296,21 +418,24 @@ browser.webNavigation.onCommitted.addListener((details) => {
   if (details.frameId !== 0) {
     return;
   }
-  enqueue(() => handleCommitted(details));
+  const generation = beginNavigation(details.tabId);
+  enqueue(() => handleCommitted(details, generation));
 });
 
 browser.tabs.onCreated.addListener((tab) => {
   if (tab.id === undefined) {
     return;
   }
+  navigationGenerations.set(tab.id, 0);
   enqueue(async () => {
-    const metas = await metaPromise;
+    const metas = await getMetas();
     metas[tab.id] = {
       tracked: true,
       firstUrl: null,
       skipOnBack: null,
       suppressSkipUntil: 0,
       maybeRestored: startupAt !== 0 && Date.now() - startupAt < STARTUP_GRACE_MS,
+      pendingUrl: null,
     };
     await saveMeta(metas);
   });
@@ -318,17 +443,16 @@ browser.tabs.onCreated.addListener((tab) => {
 
 browser.tabs.onRemoved.addListener((tabId) => {
   enqueue(async () => {
-    const pending = pendingAutoOpen.get(tabId);
-    if (pending) {
-      clearTimeout(pending.timer);
-      pendingAutoOpen.delete(tabId);
-    }
-    const metas = await metaPromise;
+    cancelPendingAutoOpen(tabId);
+    clearRetry(tabId);
+    navigationGenerations.delete(tabId);
+
+    const metas = await getMetas();
     if (tabId in metas) {
       delete metas[tabId];
       await saveMeta(metas);
     }
-    const states = await statesPromise;
+    const states = await getStates();
     if (tabId in states) {
       delete states[tabId];
       await saveState(states);
@@ -344,23 +468,61 @@ async function toggleReader(tab) {
     return;
   }
 
-  const states = await statesPromise;
-  const leavingReader = isReaderUrl(tab.url);
-  const metas = await metaPromise;
+  let current;
+  try {
+    current = await browser.tabs.get(tab.id);
+  } catch {
+    return;
+  }
+  if (!current.url) {
+    return;
+  }
+
+  cancelPendingAutoOpen(tab.id);
+  clearRetry(tab.id);
+  const targetUrl = current.url;
+  const leavingReader = isReaderUrl(targetUrl);
+  const metas = await getMetas();
   const meta = getMeta(metas, tab.id);
+  const previous = {
+    skipOnBack: meta.skipOnBack,
+    suppressSkipUntil: meta.suppressSkipUntil,
+    pendingUrl: meta.pendingUrl,
+  };
   if (leavingReader) {
     meta.suppressSkipUntil = Date.now() + SKIP_SUPPRESS_MS;
   } else {
     meta.skipOnBack = null;
   }
+  meta.pendingUrl = null;
   await saveMeta(metas);
-  const handledUrl = leavingReader ? articleUrl(tab.url) : tab.url;
+
+  try {
+    current = await browser.tabs.get(tab.id);
+  } catch {
+    return;
+  }
+  if (current.url !== targetUrl) {
+    Object.assign(meta, previous);
+    await saveMeta(metas);
+    return;
+  }
+
+  try {
+    await browser.tabs.toggleReaderMode(tab.id);
+  } catch (error) {
+    Object.assign(meta, previous);
+    await saveMeta(metas);
+    console.warn("auto-reader: failed to toggle reader mode", error);
+    return;
+  }
+
+  const states = await getStates();
+  const handledUrl = leavingReader ? articleUrl(targetUrl) : targetUrl;
   await commitState(states, tab.id, {
     ...getTabState(states, tab.id),
     handledUrl: handledUrl ?? null,
   });
-
-  await browser.tabs.toggleReaderMode(tab.id);
 }
 
 browser.commands.onCommand.addListener((command, tab) => {
@@ -368,4 +530,55 @@ browser.commands.onCommand.addListener((command, tab) => {
     return;
   }
   enqueue(() => toggleReader(tab));
+});
+
+function whitelistResponse(list) {
+  return { ok: true, whitelist: normalizeWhitelist(list) };
+}
+
+async function setException(domain, excepted) {
+  const hostname = normalizeDomain(domain);
+  if (!hostname) {
+    return { ok: false, error: "invalid" };
+  }
+
+  const domains = new Set(await readWhitelist());
+  if (excepted) {
+    domains.add(hostname);
+  } else {
+    domains.delete(hostname);
+  }
+  const next = [...domains].sort();
+  await browser.storage.local.set({ [WHITELIST_KEY]: next });
+  whitelistPromise = Promise.resolve(next);
+  return { ok: true, whitelist: next };
+}
+
+browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || typeof message.type !== "string") {
+    return false;
+  }
+
+  if (message.type === "GET_WHITELIST") {
+    enqueue(readWhitelist).then(
+      (list) => sendResponse(whitelistResponse(list)),
+      () => sendResponse({ ok: false, error: "storage" })
+    );
+    return true;
+  }
+
+  if (message.type === "SET_EXCEPTION") {
+    if (typeof message.domain !== "string" ||
+        typeof message.excepted !== "boolean") {
+      sendResponse({ ok: false, error: "invalid" });
+      return false;
+    }
+    enqueue(() => setException(message.domain, message.excepted)).then(
+      sendResponse,
+      () => sendResponse({ ok: false, error: "storage" })
+    );
+    return true;
+  }
+
+  return false;
 });

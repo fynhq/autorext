@@ -211,6 +211,19 @@ main {
   line-height: 1.5;
 }
 
+.error {
+  margin: 8px 2px 0;
+  color: #c62828;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .error {
+    color: #ff8a80;
+  }
+}
+
 .notice {
   margin-top: 4px;
   padding: 14px;

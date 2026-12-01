@@ -22,12 +22,13 @@
           data-i18n-aria-label="whitelistInputAria"
           autocomplete="off"
           spellcheck="false"
+          disabled
         >
-        <button type="submit" data-i18n="add">Add</button>
+        <button id="add-button" type="submit" data-i18n="add" disabled>Add</button>
       </form>
       <p id="error" class="error" role="alert" hidden></p>
       <ul id="list" class="domain-list"></ul>
-      <p id="empty" class="empty" data-i18n="whitelistEmpty">
+      <p id="empty" class="empty" data-i18n="whitelistEmpty" hidden>
         The exceptions list is empty. Reader Mode will open automatically on all supported pages.
       </p>
     </main>

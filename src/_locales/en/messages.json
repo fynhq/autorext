@@ -59,6 +59,15 @@
   "invalidDomain": {
     "message": "Enter a valid domain, such as example.com"
   },
+  "loadFailed": {
+    "message": "Could not load the exceptions list. Try reopening this page."
+  },
+  "saveFailed": {
+    "message": "Could not save the change. Try again."
+  },
+  "popupOpenSettingsFailed": {
+    "message": "Could not open Settings."
+  },
   "whitelistEmpty": {
     "message": "The exceptions list is empty. Reader Mode will open automatically on all supported pages."
   },

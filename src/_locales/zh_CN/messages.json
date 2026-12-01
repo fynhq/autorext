@@ -59,6 +59,15 @@
   "invalidDomain": {
     "message": "请输入有效的域名，例如 example.com"
   },
+  "loadFailed": {
+    "message": "无法加载例外列表，请尝试重新打开此页面。"
+  },
+  "saveFailed": {
+    "message": "无法保存更改，请重试。"
+  },
+  "popupOpenSettingsFailed": {
+    "message": "无法打开设置页面。"
+  },
   "whitelistEmpty": {
     "message": "例外列表为空，所有支持阅读模式的页面都会自动打开。"
   },

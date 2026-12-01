@@ -81,18 +81,34 @@ function matchingWhitelistEntry(hostname, domains) {
   return match;
 }
 
-async function readWhitelist() {
-  const stored = await browser.storage.local.get(WHITELIST_KEY);
-  const list = Array.isArray(stored[WHITELIST_KEY]) ? stored[WHITELIST_KEY] : [];
+function normalizeWhitelist(value) {
+  const list = Array.isArray(value) ? value : [];
   return [...new Set(list.map(normalizeDomain).filter(Boolean))].sort();
 }
 
-async function isAutoOpenAllowed(url) {
-  const hostname = hostnameFromUrl(url);
-  if (!hostname) {
-    return true;
+async function readWhitelist() {
+  const stored = await browser.storage.local.get(WHITELIST_KEY);
+  return normalizeWhitelist(stored[WHITELIST_KEY]);
+}
+
+async function requestWhitelist() {
+  const response = await browser.runtime.sendMessage({ type: "GET_WHITELIST" });
+  if (!response?.ok) {
+    throw new Error("whitelist-unavailable");
   }
-  return matchingWhitelistEntry(hostname, await readWhitelist()) === null;
+  return normalizeWhitelist(response.whitelist);
+}
+
+async function requestSetException(domain, excepted) {
+  const response = await browser.runtime.sendMessage({
+    type: "SET_EXCEPTION",
+    domain,
+    excepted,
+  });
+  if (!response?.ok) {
+    throw new Error("whitelist-unavailable");
+  }
+  return normalizeWhitelist(response.whitelist);
 }
 
 function t(key, substitutions) {
