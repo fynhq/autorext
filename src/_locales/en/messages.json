@@ -20,38 +20,77 @@
   "popupSettings": {
     "message": "Settings"
   },
-  "popupHint": {
+  "popupHintAll": {
     "message": "Turn this off to add the current site to your exceptions."
+  },
+  "popupHintWhitelist": {
+    "message": "Turn this on to add the current site to your whitelist."
   },
   "popupManage": {
     "message": "Manage exceptions"
   },
+  "popupManageWhitelist": {
+    "message": "Manage whitelist"
+  },
   "popupNoteOn": {
     "message": "Readable pages will open in Reader Mode automatically."
   },
-  "popupNoteWhitelisted": {
+  "popupNoteExcluded": {
     "message": "This domain is on the exceptions list and won't auto-open."
   },
-  "popupNoteCovered": {
+  "popupNoteNotListed": {
+    "message": "This site is not on the whitelist and won't auto-open automatically."
+  },
+  "popupNoteCoveredOff": {
     "message": "Covered by $1, so it won't auto-open. Change this in Settings."
   },
+  "popupNoteCoveredOn": {
+    "message": "Covered by $1, so it will auto-open. Change this in Settings."
+  },
   "popupHostUnsupported": {
-    "message": "Exceptions are not available on this page"
+    "message": "Auto-open settings are not available on this page"
   },
   "popupUnsupportedHint": {
-    "message": "The exceptions list only works for http and https sites."
+    "message": "The site list only works for http and https sites."
   },
   "optionsPageTitle": {
-    "message": "AutoR - Exceptions"
+    "message": "AutoR - Settings"
   },
-  "whitelistHeading": {
+  "optionsHeading": {
+    "message": "Settings"
+  },
+  "modeHeading": {
+    "message": "Automation"
+  },
+  "modeAllTitle": {
+    "message": "All supported sites"
+  },
+  "modeAllDesc": {
+    "message": "Reader Mode opens on any page Firefox can read, except domains on the exceptions list."
+  },
+  "modeWhitelistTitle": {
+    "message": "Whitelist only"
+  },
+  "modeWhitelistDesc": {
+    "message": "Reader Mode opens only on whitelisted domains and their subdomains."
+  },
+  "whitelistHeadingAll": {
     "message": "Exceptions"
   },
-  "whitelistDesc": {
+  "whitelistHeadingWhitelist": {
+    "message": "Whitelist"
+  },
+  "whitelistDescAll": {
     "message": "Domains on the exceptions list won't open in Reader Mode automatically; the shortcut still works. Adding example.com also covers its subdomains (e.g., www.example.com, news.example.com). Adding www.example.com covers only that host and its subdomains."
   },
-  "whitelistInputAria": {
+  "whitelistDescWhitelist": {
+    "message": "Only domains on the whitelist open in Reader Mode automatically; the shortcut still works elsewhere. Adding example.com also covers its subdomains (e.g., www.example.com, news.example.com). Adding www.example.com covers only that host and its subdomains."
+  },
+  "whitelistInputAriaAll": {
     "message": "Domain to add to the exceptions list"
+  },
+  "whitelistInputAriaWhitelist": {
+    "message": "Domain to add to the whitelist"
   },
   "add": {
     "message": "Add"
@@ -60,7 +99,7 @@
     "message": "Enter a valid domain, such as example.com"
   },
   "loadFailed": {
-    "message": "Could not load the exceptions list. Try reopening this page."
+    "message": "Could not load settings. Try reopening this page."
   },
   "saveFailed": {
     "message": "Could not save the change. Try again."
@@ -68,13 +107,31 @@
   "popupOpenSettingsFailed": {
     "message": "Could not open Settings."
   },
-  "whitelistEmpty": {
+  "whitelistEmptyAll": {
     "message": "The exceptions list is empty. Reader Mode will open automatically on all supported pages."
+  },
+  "whitelistEmptyWhitelist": {
+    "message": "The whitelist is empty. Reader Mode won't open automatically on any page."
   },
   "remove": {
     "message": "Remove"
   },
-  "removeFromWhitelistAria": {
+  "removeFromExceptionsAria": {
     "message": "Remove $1 from the exceptions"
+  },
+  "removeFromWhitelistAria": {
+    "message": "Remove $1 from the whitelist"
+  },
+  "selectAll": {
+    "message": "Select all"
+  },
+  "selectDomainAria": {
+    "message": "Select $1"
+  },
+  "selectionCount": {
+    "message": "$1 selected"
+  },
+  "removeSelected": {
+    "message": "Remove selected"
   }
 }

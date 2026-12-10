@@ -8,6 +8,7 @@ const vm = require('node:vm');
 
 const SRC = path.join(__dirname, '..', 'src');
 const WHITELIST_KEY = 'autor.whitelist.v1';
+const MODE_KEY = 'autor.mode.v1';
 const STORAGE_KEY = 'autor.tabState.v1';
 const META_KEY = 'autor.tabMeta.v1';
 const ARTICLE = 'https://example.com/article';
@@ -288,16 +289,20 @@ function createHarness(options) {
       get: () => local[WHITELIST_KEY],
       set: (list) => localSet({ [WHITELIST_KEY]: list })
     },
+    mode: {
+      get: () => local[MODE_KEY],
+      set: (value) => localSet({ [MODE_KEY]: value })
+    },
     getState: () => session[STORAGE_KEY],
     getMeta: () => session[META_KEY]
   };
 }
 
-test('whitelist mutations are serialized and do not lose concurrent entries', async () => {
+test('list mutations are serialized and do not lose concurrent entries', async () => {
   const harness = createHarness({ local: { [WHITELIST_KEY]: ['a.com'] } });
   const [first, second] = await Promise.all([
-    harness.send({ type: 'SET_EXCEPTION', domain: 'b.com', excepted: true }),
-    harness.send({ type: 'SET_EXCEPTION', domain: 'c.com', excepted: true })
+    harness.send({ type: 'SET_LISTED', domain: 'b.com', listed: true }),
+    harness.send({ type: 'SET_LISTED', domain: 'c.com', listed: true })
   ]);
 
   assert.equal(first.ok, true);
@@ -305,14 +310,68 @@ test('whitelist mutations are serialized and do not lose concurrent entries', as
   assert.deepEqual(Array.from(harness.whitelist.get()), ['a.com', 'b.com', 'c.com']);
   assert.deepEqual(Array.from(second.whitelist), ['a.com', 'b.com', 'c.com']);
 
-  const read = await harness.send({ type: 'GET_WHITELIST' });
+  const read = await harness.send({ type: 'GET_SETTINGS' });
+  assert.equal(read.ok, true);
+  assert.equal(read.mode, 'all');
   assert.deepEqual(Array.from(read.whitelist), ['a.com', 'b.com', 'c.com']);
 });
 
-test('whitelist messages reject invalid input without writing', async () => {
+test('list messages reject invalid input without writing', async () => {
   const harness = createHarness({ local: { [WHITELIST_KEY]: ['a.com'] } });
-  const result = await harness.send({ type: 'SET_EXCEPTION', domain: '*', excepted: true });
+  const result = await harness.send({ type: 'SET_LISTED', domain: '*', listed: true });
   assert.equal(result.ok, false);
+  assert.deepEqual(Array.from(harness.whitelist.get()), ['a.com']);
+});
+
+test('mode messages persist valid modes and reject unknown ones', async () => {
+  const harness = createHarness();
+  const invalid = await harness.send({ type: 'SET_MODE', mode: 'bogus' });
+  assert.equal(invalid.ok, false);
+  assert.equal(harness.mode.get(), undefined);
+
+  const result = await harness.send({ type: 'SET_MODE', mode: 'whitelist' });
+  assert.equal(result.ok, true);
+  assert.equal(result.mode, 'whitelist');
+  assert.equal(harness.mode.get(), 'whitelist');
+
+  const read = await harness.send({ type: 'GET_SETTINGS' });
+  assert.equal(read.mode, 'whitelist');
+});
+
+test('REMOVE_DOMAINS deletes several domains and stays serialized with other writes', async () => {
+  const harness = createHarness({
+    local: { [WHITELIST_KEY]: ['a.com', 'b.com', 'c.com'] }
+  });
+  const [removed, added] = await Promise.all([
+    harness.send({ type: 'REMOVE_DOMAINS', domains: ['a.com', 'b.com', 'missing.com'] }),
+    harness.send({ type: 'SET_LISTED', domain: 'd.com', listed: true })
+  ]);
+
+  assert.equal(removed.ok, true);
+  assert.deepEqual(Array.from(removed.whitelist), ['c.com']);
+  assert.equal(added.ok, true);
+  assert.deepEqual(Array.from(added.whitelist), ['c.com', 'd.com']);
+  assert.deepEqual(Array.from(harness.whitelist.get()), ['c.com', 'd.com']);
+});
+
+test('REMOVE_DOMAINS normalizes input domains', async () => {
+  const harness = createHarness({
+    local: { [WHITELIST_KEY]: ['a.com', 'b.com'] }
+  });
+  const result = await harness.send({
+    type: 'REMOVE_DOMAINS',
+    domains: [' https://A.com/article ']
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(Array.from(harness.whitelist.get()), ['b.com']);
+});
+
+test('REMOVE_DOMAINS rejects payloads without valid domains', async () => {
+  const harness = createHarness({ local: { [WHITELIST_KEY]: ['a.com'] } });
+  const notArray = await harness.send({ type: 'REMOVE_DOMAINS', domains: 'a.com' });
+  assert.equal(notArray.ok, false);
+  const noValid = await harness.send({ type: 'REMOVE_DOMAINS', domains: ['*', ''] });
+  assert.equal(noValid.ok, false);
   assert.deepEqual(Array.from(harness.whitelist.get()), ['a.com']);
 });
 
@@ -419,7 +478,7 @@ test('a failed manual toggle does not leave the tab marked as handled', async ()
   assert.equal(harness.getMeta()[1].skipOnBack, null);
 });
 
-test('a whitelisted site is skipped after a live exception update', async () => {
+test('an excepted site is skipped after a live list update', async () => {
   const harness = createHarness({ local: { [WHITELIST_KEY]: ['example.com'] } });
   harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
   harness.commit(1, ARTICLE);
@@ -430,10 +489,59 @@ test('a whitelisted site is skipped after a live exception update', async () => 
   assert.equal(harness.calls.toggle, 0);
 
   const result = await harness.send({
-    type: 'SET_EXCEPTION',
+    type: 'SET_LISTED',
     domain: 'example.com',
-    excepted: false
+    listed: false
   });
+  assert.equal(result.ok, true);
+
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+
+  assert.equal(harness.calls.toggle, 1);
+});
+
+test('whitelist mode opens only listed domains and their subdomains', async () => {
+  const harness = createHarness({
+    local: { [MODE_KEY]: 'whitelist', [WHITELIST_KEY]: ['example.com'] }
+  });
+
+  harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
+  harness.commit(1, ARTICLE);
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+  assert.equal(harness.calls.toggle, 1);
+
+  const SUB = 'https://news.example.com/post';
+  harness.setTab({ id: 2, url: SUB, isArticle: true });
+  harness.commit(2, SUB);
+  harness.update(2, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+  assert.equal(harness.calls.toggle, 2);
+
+  const OTHER_SITE = 'https://other.com/article';
+  harness.setTab({ id: 3, url: OTHER_SITE, isArticle: true });
+  harness.commit(3, OTHER_SITE);
+  harness.update(3, { isArticle: true });
+  await harness.flush();
+  await harness.advance(1000);
+  assert.equal(harness.calls.toggle, 2);
+});
+
+test('an unlisted site opens after a live switch to whitelist mode', async () => {
+  const harness = createHarness({ local: { [WHITELIST_KEY]: ['example.com'] } });
+  harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
+  harness.commit(1, ARTICLE);
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(1000);
+
+  assert.equal(harness.calls.toggle, 0);
+
+  const result = await harness.send({ type: 'SET_MODE', mode: 'whitelist' });
   assert.equal(result.ok, true);
 
   harness.update(1, { isArticle: true });

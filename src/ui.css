@@ -56,6 +56,57 @@ body.options h1 {
   font-size: 24px;
 }
 
+h2 {
+  margin: 24px 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mode-options {
+  display: grid;
+  gap: 8px;
+}
+
+.mode-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.mode-option:has(input:checked) {
+  border-color: #0a84ff;
+  background: color-mix(in srgb, #0a84ff 6%, Canvas);
+}
+
+.mode-option:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mode-option input {
+  margin: 3px 0 0;
+  accent-color: #0a84ff;
+}
+
+.mode-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mode-text strong {
+  font-weight: 600;
+}
+
+.mode-text small {
+  color: GrayText;
+  font-size: 12.5px;
+}
+
 .hint {
   margin: 0 0 12px;
   color: GrayText;
@@ -119,8 +170,33 @@ button:disabled:hover {
   }
 }
 
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.select-all input {
+  margin: 0;
+  accent-color: #0a84ff;
+}
+
+.selection-count {
+  flex: 1;
+  color: GrayText;
+  font-size: 13px;
+}
+
 .domain-list {
-  margin: 20px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid rgba(128, 128, 128, 0.35);
@@ -136,7 +212,14 @@ button:disabled:hover {
 }
 
 .domain-list li span {
+  flex: 1;
   word-break: break-all;
+}
+
+.domain-list .row-select {
+  flex: none;
+  margin: 0;
+  accent-color: #0a84ff;
 }
 
 .domain-list button {

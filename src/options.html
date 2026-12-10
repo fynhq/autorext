@@ -3,13 +3,35 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title data-i18n="optionsPageTitle">AutoR - Exceptions</title>
+    <title data-i18n="optionsPageTitle">AutoR - Settings</title>
     <link rel="stylesheet" href="ui.css">
   </head>
   <body class="options">
     <main>
-      <h1 data-i18n="whitelistHeading">Exceptions</h1>
-      <p class="hint" data-i18n="whitelistDesc">
+      <h1 data-i18n="optionsHeading">Settings</h1>
+      <h2 data-i18n="modeHeading">Automation</h2>
+      <div class="mode-options" role="radiogroup" data-i18n-aria-label="modeHeading">
+        <label class="mode-option">
+          <input type="radio" name="mode" value="all" id="mode-all" checked disabled>
+          <span class="mode-text">
+            <strong data-i18n="modeAllTitle">All supported sites</strong>
+            <small data-i18n="modeAllDesc">
+              Reader Mode opens on any page Firefox can read, except domains on the exceptions list.
+            </small>
+          </span>
+        </label>
+        <label class="mode-option">
+          <input type="radio" name="mode" value="whitelist" id="mode-whitelist" disabled>
+          <span class="mode-text">
+            <strong data-i18n="modeWhitelistTitle">Whitelist only</strong>
+            <small data-i18n="modeWhitelistDesc">
+              Reader Mode opens only on whitelisted domains and their subdomains.
+            </small>
+          </span>
+        </label>
+      </div>
+      <h2 id="list-heading" data-i18n="whitelistHeadingAll">Exceptions</h2>
+      <p id="list-desc" class="hint" data-i18n="whitelistDescAll">
         Domains on the exceptions list won't open in Reader Mode automatically; the shortcut still works.
         Adding example.com also covers its subdomains (e.g., www.example.com, news.example.com).
         Adding www.example.com covers only that host and its subdomains.
@@ -19,7 +41,7 @@
           id="domain"
           type="text"
           placeholder="example.com"
-          data-i18n-aria-label="whitelistInputAria"
+          data-i18n-aria-label="whitelistInputAriaAll"
           autocomplete="off"
           spellcheck="false"
           disabled
@@ -27,8 +49,16 @@
         <button id="add-button" type="submit" data-i18n="add" disabled>Add</button>
       </form>
       <p id="error" class="error" role="alert" hidden></p>
+      <div id="list-toolbar" class="list-toolbar" hidden>
+        <label class="select-all">
+          <input type="checkbox" id="select-all" disabled>
+          <span data-i18n="selectAll">Select all</span>
+        </label>
+        <span id="selection-count" class="selection-count" aria-live="polite"></span>
+        <button id="remove-selected" type="button" data-i18n="removeSelected" disabled>Remove selected</button>
+      </div>
       <ul id="list" class="domain-list"></ul>
-      <p id="empty" class="empty" data-i18n="whitelistEmpty" hidden>
+      <p id="empty" class="empty" data-i18n="whitelistEmptyAll" hidden>
         The exceptions list is empty. Reader Mode will open automatically on all supported pages.
       </p>
     </main>

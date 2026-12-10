@@ -19,27 +19,34 @@ browser.runtime.onStartup.addListener(() => {
 
 const EMPTY_STATE = Object.freeze({ handledUrl: null, readerUrl: null });
 
-let whitelistPromise = null;
+let settingsPromise = null;
+
+function getSettings() {
+  if (!settingsPromise) {
+    settingsPromise = Promise.all([readWhitelist(), readMode()]).then(
+      ([whitelist, mode]) => ({ whitelist, mode })
+    );
+    settingsPromise.catch(() => {
+      settingsPromise = null;
+    });
+  }
+  return settingsPromise;
+}
 
 function autoOpenAllowed(url) {
   const hostname = hostnameFromUrl(url);
   if (!hostname) {
     return Promise.resolve(true);
   }
-  if (!whitelistPromise) {
-    whitelistPromise = readWhitelist();
-    whitelistPromise.catch(() => {
-      whitelistPromise = null;
-    });
-  }
-  return whitelistPromise.then(
-    (domains) => matchingWhitelistEntry(hostname, domains) === null
-  );
+  return getSettings().then(({ whitelist, mode }) => {
+    const listed = matchingWhitelistEntry(hostname, whitelist) !== null;
+    return mode === "whitelist" ? listed : !listed;
+  });
 }
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && WHITELIST_KEY in changes) {
-    whitelistPromise = null;
+  if (area === "local" && (WHITELIST_KEY in changes || MODE_KEY in changes)) {
+    settingsPromise = null;
   }
 });
 
@@ -532,25 +539,57 @@ browser.commands.onCommand.addListener((command, tab) => {
   enqueue(() => toggleReader(tab));
 });
 
-function whitelistResponse(list) {
-  return { ok: true, whitelist: normalizeWhitelist(list) };
+function settingsResponse({ whitelist, mode }) {
+  return {
+    ok: true,
+    whitelist: normalizeWhitelist(whitelist),
+    mode: normalizeMode(mode),
+  };
 }
 
-async function setException(domain, excepted) {
+async function setListed(domain, listed) {
   const hostname = normalizeDomain(domain);
   if (!hostname) {
     return { ok: false, error: "invalid" };
   }
 
-  const domains = new Set(await readWhitelist());
-  if (excepted) {
+  const settings = await getSettings();
+  const domains = new Set(settings.whitelist);
+  if (listed) {
     domains.add(hostname);
   } else {
     domains.delete(hostname);
   }
   const next = [...domains].sort();
   await browser.storage.local.set({ [WHITELIST_KEY]: next });
-  whitelistPromise = Promise.resolve(next);
+  settingsPromise = Promise.resolve({ whitelist: next, mode: settings.mode });
+  return { ok: true, whitelist: next };
+}
+
+async function setMode(mode) {
+  if (mode !== "all" && mode !== "whitelist") {
+    return { ok: false, error: "invalid" };
+  }
+
+  const settings = await getSettings();
+  await browser.storage.local.set({ [MODE_KEY]: mode });
+  settingsPromise = Promise.resolve({ whitelist: settings.whitelist, mode });
+  return { ok: true, mode };
+}
+
+async function removeDomains(values) {
+  const targets = new Set(values.map(normalizeDomain).filter(Boolean));
+  if (targets.size === 0) {
+    return { ok: false, error: "invalid" };
+  }
+
+  const settings = await getSettings();
+  const next = settings.whitelist.filter((domain) => !targets.has(domain));
+  if (next.length === settings.whitelist.length) {
+    return { ok: true, whitelist: settings.whitelist };
+  }
+  await browser.storage.local.set({ [WHITELIST_KEY]: next });
+  settingsPromise = Promise.resolve({ whitelist: next, mode: settings.mode });
   return { ok: true, whitelist: next };
 }
 
@@ -559,21 +598,45 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
-  if (message.type === "GET_WHITELIST") {
-    enqueue(readWhitelist).then(
-      (list) => sendResponse(whitelistResponse(list)),
+  if (message.type === "GET_SETTINGS") {
+    enqueue(getSettings).then(
+      (settings) => sendResponse(settingsResponse(settings)),
       () => sendResponse({ ok: false, error: "storage" })
     );
     return true;
   }
 
-  if (message.type === "SET_EXCEPTION") {
+  if (message.type === "SET_LISTED") {
     if (typeof message.domain !== "string" ||
-        typeof message.excepted !== "boolean") {
+        typeof message.listed !== "boolean") {
       sendResponse({ ok: false, error: "invalid" });
       return false;
     }
-    enqueue(() => setException(message.domain, message.excepted)).then(
+    enqueue(() => setListed(message.domain, message.listed)).then(
+      sendResponse,
+      () => sendResponse({ ok: false, error: "storage" })
+    );
+    return true;
+  }
+
+  if (message.type === "SET_MODE") {
+    if (typeof message.mode !== "string") {
+      sendResponse({ ok: false, error: "invalid" });
+      return false;
+    }
+    enqueue(() => setMode(message.mode)).then(
+      sendResponse,
+      () => sendResponse({ ok: false, error: "storage" })
+    );
+    return true;
+  }
+
+  if (message.type === "REMOVE_DOMAINS") {
+    if (!Array.isArray(message.domains)) {
+      sendResponse({ ok: false, error: "invalid" });
+      return false;
+    }
+    enqueue(() => removeDomains(message.domains)).then(
       sendResponse,
       () => sendResponse({ ok: false, error: "storage" })
     );

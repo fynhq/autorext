@@ -1,4 +1,9 @@
 const WHITELIST_KEY = "autor.whitelist.v1";
+const MODE_KEY = "autor.mode.v1";
+
+function normalizeMode(value) {
+  return value === "whitelist" ? "whitelist" : "all";
+}
 
 function isReaderUrl(url) {
   return typeof url === "string" && url.startsWith("about:reader?");
@@ -91,22 +96,49 @@ async function readWhitelist() {
   return normalizeWhitelist(stored[WHITELIST_KEY]);
 }
 
-async function requestWhitelist() {
-  const response = await browser.runtime.sendMessage({ type: "GET_WHITELIST" });
+async function readMode() {
+  const stored = await browser.storage.local.get(MODE_KEY);
+  return normalizeMode(stored[MODE_KEY]);
+}
+
+async function requestSettings() {
+  const response = await browser.runtime.sendMessage({ type: "GET_SETTINGS" });
   if (!response?.ok) {
-    throw new Error("whitelist-unavailable");
+    throw new Error("settings-unavailable");
+  }
+  return {
+    mode: normalizeMode(response.mode),
+    whitelist: normalizeWhitelist(response.whitelist),
+  };
+}
+
+async function requestSetListed(domain, listed) {
+  const response = await browser.runtime.sendMessage({
+    type: "SET_LISTED",
+    domain,
+    listed,
+  });
+  if (!response?.ok) {
+    throw new Error("settings-unavailable");
   }
   return normalizeWhitelist(response.whitelist);
 }
 
-async function requestSetException(domain, excepted) {
+async function requestSetMode(mode) {
+  const response = await browser.runtime.sendMessage({ type: "SET_MODE", mode });
+  if (!response?.ok) {
+    throw new Error("settings-unavailable");
+  }
+  return normalizeMode(response.mode);
+}
+
+async function requestRemoveDomains(domains) {
   const response = await browser.runtime.sendMessage({
-    type: "SET_EXCEPTION",
-    domain,
-    excepted,
+    type: "REMOVE_DOMAINS",
+    domains,
   });
   if (!response?.ok) {
-    throw new Error("whitelist-unavailable");
+    throw new Error("settings-unavailable");
   }
   return normalizeWhitelist(response.whitelist);
 }

@@ -10,6 +10,7 @@ const error = document.getElementById("error");
 
 let hostname = "";
 let whitelist = [];
+let mode = "all";
 let ready = false;
 let busy = false;
 
@@ -29,18 +30,31 @@ function render() {
     return;
   }
 
+  const whitelistMode = mode === "whitelist";
   const match = currentMatch();
   const coveredByParent = match !== null && match !== hostname;
-  const enabled = match === null;
+  const enabled = whitelistMode ? match !== null : match === null;
+
   toggle.checked = enabled;
   toggle.disabled = busy || coveredByParent;
   toggle.closest("label").classList.toggle("disabled", busy || coveredByParent);
   note.classList.toggle("off", !enabled);
-  note.textContent = coveredByParent
-    ? t("popupNoteCovered", match)
-    : enabled
-      ? t("popupNoteOn")
-      : t("popupNoteWhitelisted");
+
+  if (coveredByParent) {
+    note.textContent = t(
+      whitelistMode ? "popupNoteCoveredOn" : "popupNoteCoveredOff",
+      match
+    );
+  } else if (whitelistMode) {
+    note.textContent = t(enabled ? "popupNoteOn" : "popupNoteNotListed");
+  } else {
+    note.textContent = t(enabled ? "popupNoteOn" : "popupNoteExcluded");
+  }
+
+  hint.textContent = t(whitelistMode ? "popupHintWhitelist" : "popupHintAll");
+  manageExceptions.textContent = t(
+    whitelistMode ? "popupManageWhitelist" : "popupManage"
+  );
 }
 
 async function openOptions() {
@@ -63,7 +77,10 @@ toggle.addEventListener("change", async () => {
   busy = true;
   toggle.disabled = true;
   try {
-    whitelist = await requestSetException(hostname, !desired);
+    whitelist = await requestSetListed(
+      hostname,
+      mode === "whitelist" ? desired : !desired
+    );
     showError("");
   } catch {
     toggle.checked = !desired;
@@ -75,11 +92,21 @@ toggle.addEventListener("change", async () => {
 });
 
 browser.storage.onChanged.addListener((changes, area) => {
-  if (!ready || area !== "local" || !(WHITELIST_KEY in changes)) {
+  if (!ready || area !== "local") {
     return;
   }
-  whitelist = normalizeWhitelist(changes[WHITELIST_KEY].newValue);
-  render();
+  let changed = false;
+  if (WHITELIST_KEY in changes) {
+    whitelist = normalizeWhitelist(changes[WHITELIST_KEY].newValue);
+    changed = true;
+  }
+  if (MODE_KEY in changes) {
+    mode = normalizeMode(changes[MODE_KEY].newValue);
+    changed = true;
+  }
+  if (changed) {
+    render();
+  }
 });
 
 (async function init() {
@@ -100,7 +127,7 @@ browser.storage.onChanged.addListener((changes, area) => {
     }
 
     hostElement.textContent = hostname;
-    whitelist = await requestWhitelist();
+    ({ mode, whitelist } = await requestSettings());
     ready = true;
     render();
   } catch {
