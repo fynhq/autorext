@@ -74,6 +74,9 @@
   "modeWhitelistDesc": {
     "message": "只在白名单域名及其子域名下自动打开阅读模式。"
   },
+  "modeListShared": {
+    "message": "切换模式会复用当前列表，列表含义随模式改变。"
+  },
   "whitelistHeadingAll": {
     "message": "例外站点"
   },
@@ -133,5 +136,14 @@
   },
   "removeSelected": {
     "message": "删除所选"
+  },
+  "undo": {
+    "message": "撤销"
+  },
+  "undoRemovedSingle": {
+    "message": "已移除 $1。"
+  },
+  "undoRemovedMultiple": {
+    "message": "已移除 $1 个域名。"
   }
 }

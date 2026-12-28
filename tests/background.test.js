@@ -27,7 +27,8 @@ async function flushMany(times) {
 function createHarness(options) {
   const opts = options || {};
   const local = { ...(opts.local || {}) };
-  const session = {};
+  const session = structuredClone(opts.session || {});
+  const sessionSetAttempts = [];
   const tabs = new Map();
   const listeners = {
     storage: [],
@@ -38,10 +39,13 @@ function createHarness(options) {
     command: [],
     message: []
   };
-  const calls = { toggle: 0, remove: 0, goBack: 0 };
+  const calls = { toggle: 0, remove: 0, goBack: 0, get: 0 };
   const control = {
     toggleFailures: 0,
-    failSessionSet: false
+    failSessionSet: false,
+    sessionSetFailuresAfterToggle: 0,
+    failLocalSet: false,
+    tabGetFailures: []
   };
   let clock = 0;
   let nextTimer = 1;
@@ -108,6 +112,7 @@ function createHarness(options) {
           return out;
         },
         async set(values) {
+          if (control.failLocalSet) throw new Error('local storage unavailable');
           localSet(values);
         }
       },
@@ -123,7 +128,12 @@ function createHarness(options) {
           return out;
         },
         async set(values) {
+          sessionSetAttempts.push(structuredClone(values));
           if (control.failSessionSet) throw new Error('session unavailable');
+          if (calls.toggle > 0 && control.sessionSetFailuresAfterToggle > 0) {
+            control.sessionSetFailuresAfterToggle -= 1;
+            throw new Error('session unavailable after toggle');
+          }
           Object.assign(session, structuredClone(values));
         }
       },
@@ -135,6 +145,10 @@ function createHarness(options) {
     },
     tabs: {
       async get(tabId) {
+        calls.get += 1;
+        if (control.tabGetFailures.includes(calls.get)) {
+          throw new Error('tab get failed');
+        }
         const tab = tabs.get(tabId);
         if (!tab) throw new Error('tab missing');
         return { ...tab };
@@ -229,12 +243,12 @@ function createHarness(options) {
     });
   }
 
-  function commit(tabId, url) {
+  function commit(tabId, url, transitionQualifiers) {
     const details = {
       tabId,
       frameId: 0,
       url,
-      transitionQualifiers: []
+      transitionQualifiers: transitionQualifiers || []
     };
     for (const listener of listeners.committed) listener(details);
   }
@@ -282,6 +296,7 @@ function createHarness(options) {
     local,
     session,
     send,
+    sessionSetAttempts,
     setTab,
     tabs,
     update,
@@ -296,6 +311,36 @@ function createHarness(options) {
     getState: () => session[STORAGE_KEY],
     getMeta: () => session[META_KEY]
   };
+}
+
+async function createBackHarness(firstUrl, pinned) {
+  const harness = createHarness({
+    session: {
+      [META_KEY]: {
+        1: {
+          tracked: true,
+          firstUrl,
+          skipOnBack: null,
+          suppressSkipUntil: 0,
+          maybeRestored: false,
+          pendingUrl: null
+        }
+      }
+    }
+  });
+  harness.setTab({ id: 1, url: ARTICLE, isArticle: true, pinned });
+  harness.commit(1, ARTICLE);
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+  assert.equal(harness.calls.toggle, 1);
+  return harness;
+}
+
+async function navigateBackToArticle(harness) {
+  harness.tabs.get(1).url = ARTICLE;
+  harness.commit(1, ARTICLE, ['forward_back']);
+  await harness.flush();
 }
 
 test('list mutations are serialized and do not lose concurrent entries', async () => {
@@ -375,6 +420,36 @@ test('REMOVE_DOMAINS rejects payloads without valid domains', async () => {
   assert.deepEqual(Array.from(harness.whitelist.get()), ['a.com']);
 });
 
+test('RESTORE_DOMAINS restores deletions and stays serialized with additions', async () => {
+  const harness = createHarness({
+    local: { [WHITELIST_KEY]: ['a.com', 'b.com', 'c.com'] }
+  });
+  const removed = await harness.send({
+    type: 'REMOVE_DOMAINS', domains: ['a.com', 'b.com']
+  });
+  assert.equal(removed.ok, true);
+  assert.deepEqual(Array.from(harness.whitelist.get()), ['c.com']);
+
+  const [restored, added] = await Promise.all([
+    harness.send({ type: 'RESTORE_DOMAINS', domains: ['a.com', 'b.com'] }),
+    harness.send({ type: 'SET_LISTED', domain: 'd.com', listed: true })
+  ]);
+  assert.equal(restored.ok, true);
+  assert.equal(added.ok, true);
+  assert.deepEqual(Array.from(harness.whitelist.get()), ['a.com', 'b.com', 'c.com', 'd.com']);
+});
+
+test('RESTORE_DOMAINS reports storage failure without changing the list', async () => {
+  const harness = createHarness({ local: { [WHITELIST_KEY]: ['c.com'] } });
+  harness.control.failLocalSet = true;
+  const result = await harness.send({
+    type: 'RESTORE_DOMAINS', domains: ['a.com', 'b.com']
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'storage');
+  assert.deepEqual(Array.from(harness.whitelist.get()), ['c.com']);
+});
+
 test('auto-open commits state only after reader mode succeeds', async () => {
   const harness = createHarness();
   harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
@@ -387,6 +462,52 @@ test('auto-open commits state only after reader mode succeeds', async () => {
   assert.equal(harness.getState()[1].handledUrl, ARTICLE);
   assert.equal(harness.getMeta()[1].skipOnBack, ARTICLE);
   assert.equal(harness.getMeta()[1].pendingUrl, null);
+  const finalWrite = harness.sessionSetAttempts.at(-1);
+  assert.deepEqual(Object.keys(finalWrite).sort(), [META_KEY, STORAGE_KEY].sort());
+});
+
+test('a completion write failure clears pending without a partial state', async () => {
+  const harness = createHarness();
+  harness.control.sessionSetFailuresAfterToggle = 1;
+  harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
+  harness.commit(1, ARTICLE);
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+
+  assert.equal(harness.calls.toggle, 1);
+  assert.equal(harness.getState()[1], undefined);
+  assert.equal(harness.getMeta()[1].pendingUrl, null);
+  assert.equal(harness.getMeta()[1].skipOnBack, null);
+
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+  assert.equal(harness.calls.toggle, 2);
+  assert.equal(harness.getState()[1].handledUrl, ARTICLE);
+  assert.equal(harness.getMeta()[1].pendingUrl, null);
+});
+
+test('background initialization reconciles stale session pending URLs', async () => {
+  const harness = createHarness({
+    session: {
+      [META_KEY]: {
+        1: {
+          tracked: true,
+          firstUrl: ARTICLE,
+          skipOnBack: ARTICLE,
+          suppressSkipUntil: 0,
+          maybeRestored: false,
+          pendingUrl: ARTICLE
+        }
+      }
+    }
+  });
+  await harness.flush();
+
+  assert.equal(harness.getMeta()[1].pendingUrl, null);
+  assert.equal(harness.getMeta()[1].firstUrl, ARTICLE);
+  assert.equal(harness.getMeta()[1].skipOnBack, ARTICLE);
 });
 
 test('a failed auto-open stays retryable after the final failure', async () => {
@@ -411,6 +532,27 @@ test('a failed auto-open stays retryable after the final failure', async () => {
 
   assert.equal(harness.calls.toggle, 3);
   assert.equal(harness.getState()[1].handledUrl, ARTICLE);
+});
+
+test('a queued retry rechecks policy and clears pending when now disallowed', async () => {
+  const harness = createHarness();
+  harness.control.toggleFailures = 1;
+  harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
+  harness.commit(1, ARTICLE);
+  harness.update(1, { isArticle: true });
+  await harness.flush();
+  await harness.advance(100);
+  assert.equal(harness.calls.toggle, 1);
+  assert.equal(harness.getMeta()[1].pendingUrl, ARTICLE);
+
+  harness.whitelist.set(['example.com']);
+  await harness.advance(1500);
+
+  assert.equal(harness.calls.toggle, 1);
+  assert.equal(harness.getMeta()[1].pendingUrl, null);
+  assert.equal(harness.getState(), undefined);
+  await harness.advance(3000);
+  assert.equal(harness.calls.toggle, 1);
 });
 
 test('an old auto-open timer does not operate on a newer navigation', async () => {
@@ -476,6 +618,33 @@ test('a failed manual toggle does not leave the tab marked as handled', async ()
   assert.equal(harness.calls.toggle, 1);
   assert.equal(harness.getState(), undefined);
   assert.equal(harness.getMeta()[1].skipOnBack, null);
+});
+
+test('a failed second tabs.get rolls back manual toggle metadata', async () => {
+  const harness = createHarness({
+    session: {
+      [META_KEY]: {
+        1: {
+          tracked: true,
+          firstUrl: ARTICLE,
+          skipOnBack: ARTICLE,
+          suppressSkipUntil: 123,
+          maybeRestored: false,
+          pendingUrl: null
+        }
+      }
+    }
+  });
+  harness.setTab({ id: 1, url: ARTICLE, isArticle: true });
+  harness.control.tabGetFailures = [2];
+  harness.command('toggle-reader', harness.tabs.get(1));
+  await harness.flush();
+
+  assert.equal(harness.calls.get, 2);
+  assert.equal(harness.calls.toggle, 0);
+  assert.equal(harness.getMeta()[1].skipOnBack, ARTICLE);
+  assert.equal(harness.getMeta()[1].suppressSkipUntil, 123);
+  assert.equal(harness.getMeta()[1].pendingUrl, null);
 });
 
 test('an excepted site is skipped after a live list update', async () => {
@@ -549,4 +718,31 @@ test('an unlisted site opens after a live switch to whitelist mode', async () =>
   await harness.advance(100);
 
   assert.equal(harness.calls.toggle, 1);
+});
+
+test('going back from the first article closes its unpinned tab', async () => {
+  const harness = await createBackHarness(ARTICLE, false);
+  await navigateBackToArticle(harness);
+
+  assert.equal(harness.calls.remove, 1);
+  assert.equal(harness.calls.goBack, 0);
+  assert.equal(harness.tabs.has(1), false);
+});
+
+test('going back from a later article goes back instead of closing', async () => {
+  const harness = await createBackHarness(OTHER, false);
+  await navigateBackToArticle(harness);
+
+  assert.equal(harness.calls.remove, 0);
+  assert.equal(harness.calls.goBack, 1);
+  assert.equal(harness.tabs.has(1), true);
+});
+
+test('going back from the first article never closes a pinned tab', async () => {
+  const harness = await createBackHarness(ARTICLE, true);
+  await navigateBackToArticle(harness);
+
+  assert.equal(harness.calls.remove, 0);
+  assert.equal(harness.calls.goBack, 1);
+  assert.equal(harness.tabs.has(1), true);
 });

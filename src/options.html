@@ -10,7 +10,12 @@
     <main>
       <h1 data-i18n="optionsHeading">Settings</h1>
       <h2 data-i18n="modeHeading">Automation</h2>
-      <div class="mode-options" role="radiogroup" data-i18n-aria-label="modeHeading">
+      <div
+        class="mode-options"
+        role="radiogroup"
+        data-i18n-aria-label="modeHeading"
+        aria-describedby="mode-list-note"
+      >
         <label class="mode-option">
           <input type="radio" name="mode" value="all" id="mode-all" checked disabled>
           <span class="mode-text">
@@ -30,6 +35,9 @@
           </span>
         </label>
       </div>
+      <p id="mode-list-note" class="mode-list-note" data-i18n="modeListShared">
+        Switching modes reuses the current list; its meaning changes with the mode.
+      </p>
       <h2 id="list-heading" data-i18n="whitelistHeadingAll">Exceptions</h2>
       <p id="list-desc" class="hint" data-i18n="whitelistDescAll">
         Domains on the exceptions list won't open in Reader Mode automatically; the shortcut still works.
@@ -49,6 +57,10 @@
         <button id="add-button" type="submit" data-i18n="add" disabled>Add</button>
       </form>
       <p id="error" class="error" role="alert" hidden></p>
+      <div id="undo-bar" class="undo-bar" hidden>
+        <span id="undo-message" role="status" aria-live="polite"></span>
+        <button id="undo-button" type="button" data-i18n="undo" disabled>Undo</button>
+      </div>
       <div id="list-toolbar" class="list-toolbar" hidden>
         <label class="select-all">
           <input type="checkbox" id="select-all" disabled>

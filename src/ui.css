@@ -67,6 +67,12 @@ h2 {
   gap: 8px;
 }
 
+.mode-list-note {
+  margin: 8px 0 0;
+  color: GrayText;
+  font-size: 12.5px;
+}
+
 .mode-option {
   display: flex;
   gap: 10px;
@@ -175,6 +181,26 @@ button:disabled:hover {
   align-items: center;
   gap: 12px;
   margin-top: 16px;
+}
+
+.undo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  color: GrayText;
+  font-size: 13px;
+}
+
+.undo-bar span {
+  flex: 1;
+  min-width: 180px;
+}
+
+.undo-bar button {
+  flex: none;
 }
 
 .select-all {

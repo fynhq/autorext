@@ -24,15 +24,27 @@ function currentMatch() {
 }
 
 function render() {
+  const whitelistMode = mode === "whitelist";
+  manageExceptions.textContent = t(
+    whitelistMode ? "popupManageWhitelist" : "popupManage"
+  );
+
   if (!ready) {
     toggle.disabled = true;
     toggle.closest("label").classList.add("disabled");
     return;
   }
 
-  const whitelistMode = mode === "whitelist";
+  if (!hostname) {
+    toggle.disabled = true;
+    toggle.closest("label").classList.add("disabled");
+    hint.classList.add("hidden");
+    return;
+  }
+
   const match = currentMatch();
-  const coveredByParent = match !== null && match !== hostname;
+  const parentMatch = matchingParentWhitelistEntry(hostname, whitelist);
+  const coveredByParent = parentMatch !== null;
   const enabled = whitelistMode ? match !== null : match === null;
 
   toggle.checked = enabled;
@@ -43,7 +55,7 @@ function render() {
   if (coveredByParent) {
     note.textContent = t(
       whitelistMode ? "popupNoteCoveredOn" : "popupNoteCoveredOff",
-      match
+      parentMatch
     );
   } else if (whitelistMode) {
     note.textContent = t(enabled ? "popupNoteOn" : "popupNoteNotListed");
@@ -52,9 +64,7 @@ function render() {
   }
 
   hint.textContent = t(whitelistMode ? "popupHintWhitelist" : "popupHintAll");
-  manageExceptions.textContent = t(
-    whitelistMode ? "popupManageWhitelist" : "popupManage"
-  );
+  hint.classList.toggle("hidden", coveredByParent);
 }
 
 async function openOptions() {
@@ -70,7 +80,12 @@ manage.addEventListener("click", openOptions);
 manageExceptions.addEventListener("click", openOptions);
 
 toggle.addEventListener("change", async () => {
-  if (!ready || busy) {
+  if (
+    !ready ||
+    busy ||
+    matchingParentWhitelistEntry(hostname, whitelist) !== null
+  ) {
+    render();
     return;
   }
   const desired = toggle.checked;
@@ -123,10 +138,10 @@ browser.storage.onChanged.addListener((changes, area) => {
       supported.classList.add("hidden");
       unsupported.classList.remove("hidden");
       hint.classList.add("hidden");
-      return;
+    } else {
+      hostElement.textContent = hostname;
     }
 
-    hostElement.textContent = hostname;
     ({ mode, whitelist } = await requestSettings());
     ready = true;
     render();

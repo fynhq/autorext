@@ -86,6 +86,23 @@ function matchingWhitelistEntry(hostname, domains) {
   return match;
 }
 
+function matchingParentWhitelistEntry(hostname, domains) {
+  if (!hostname || !Array.isArray(domains)) {
+    return null;
+  }
+  let match = null;
+  for (const domain of domains) {
+    if (
+      hostname !== domain &&
+      hostname.endsWith(`.${domain}`) &&
+      (match === null || domain.length > match.length)
+    ) {
+      match = domain;
+    }
+  }
+  return match;
+}
+
 function normalizeWhitelist(value) {
   const list = Array.isArray(value) ? value : [];
   return [...new Set(list.map(normalizeDomain).filter(Boolean))].sort();
@@ -135,6 +152,17 @@ async function requestSetMode(mode) {
 async function requestRemoveDomains(domains) {
   const response = await browser.runtime.sendMessage({
     type: "REMOVE_DOMAINS",
+    domains,
+  });
+  if (!response?.ok) {
+    throw new Error("settings-unavailable");
+  }
+  return normalizeWhitelist(response.whitelist);
+}
+
+async function requestRestoreDomains(domains) {
+  const response = await browser.runtime.sendMessage({
+    type: "RESTORE_DOMAINS",
     domains,
   });
   if (!response?.ok) {

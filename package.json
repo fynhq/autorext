@@ -2,6 +2,6 @@
   "name": "autorext",
   "private": true,
   "scripts": {
-    "test": "node --test tests/background.test.js"
+    "test": "node --test tests/background.test.js tests/shared.test.js"
   }
 }

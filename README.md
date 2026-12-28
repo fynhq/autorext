@@ -23,8 +23,8 @@ English | [中文](#chinese)
 
 - Reader Mode opens automatically on supported articles unless the site is in the exceptions.
 - Settings offer two automation modes: **All supported sites** (the default, with exceptions) and **Whitelist only**, where Reader Mode opens only on listed domains and their subdomains.
-- Use the toolbar popup to toggle the current site or manage the domain list; in Settings you can select multiple domains (or all) and remove them at once. `Ctrl+Alt+R` (`Ctrl+Cmd+R` on macOS) toggles manually at any time.
-- Adding `example.com` covers its subdomains; the most specific exception wins.
+- Use the toolbar popup to toggle the current site or manage the domain list; in Settings you can select multiple domains (or all) and remove them at once, with Undo available after removal. Switching modes reuses the current list, whose meaning changes with the mode. `Ctrl+Alt+R` (`Ctrl+Cmd+R` on macOS) toggles manually at any time.
+- Adding `example.com` covers its subdomains. When a parent domain covers a site, manage the parent entry in Settings.
 - Pressing Back from an auto-opened Reader page returns to the previous page. If the article was the tab's first page, the tab is closed unless pinned.
 - Settings stay local; there is no account, telemetry, or cloud service.
 
@@ -83,8 +83,8 @@ AutoR 在 Firefox 识别出的文章页自动打开内置阅读模式，并提�
 
 - 支持的文章页会自动打开阅读模式；列入例外的站点会跳过。
 - 设置中提供两种自动打开模式：**所有支持的站点**（默认，可设置例外）和**仅白名单**（只在列表中的域名及其子域名下自动打开）。
-- 用工具栏弹窗开关当前站点或管理域名列表，设置页支持多选（含全选）后批量删除；`Ctrl+Alt+R`（macOS 为 `Ctrl+Cmd+R`）可随时手动切换。
-- 添加 `example.com` 会覆盖其子域名；更具体的例外条目优先。
+- 用工具栏弹窗开关当前站点或管理域名列表，设置页支持多选（含全选）后批量删除，删除后可撤销。切换模式会复用当前列表，列表含义随模式改变；`Ctrl+Alt+R`（macOS 为 `Ctrl+Cmd+R`）可随时手动切换。
+- 添加 `example.com` 会覆盖其子域名；当前站点被父域名覆盖时，请在设置中管理对应的父域名条目。
 - 自动打开阅读模式后按“后退”会回到上一页；如果文章是标签页第一页，则关闭该标签页（固定标签页除外）。
 - 所有设置保存在本地；没有账号、遥测或云服务。
 

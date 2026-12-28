@@ -74,6 +74,9 @@
   "modeWhitelistDesc": {
     "message": "Reader Mode opens only on whitelisted domains and their subdomains."
   },
+  "modeListShared": {
+    "message": "Switching modes reuses the current list; its meaning changes with the mode."
+  },
   "whitelistHeadingAll": {
     "message": "Exceptions"
   },
@@ -133,5 +136,14 @@
   },
   "removeSelected": {
     "message": "Remove selected"
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "undoRemovedSingle": {
+    "message": "Removed $1."
+  },
+  "undoRemovedMultiple": {
+    "message": "$1 domains removed."
   }
 }
